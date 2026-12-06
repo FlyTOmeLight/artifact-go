@@ -11,6 +11,8 @@ Listen = "${env: ARTIFACT_LISTEN:127.0.0.1:18080}"
 ReadTimeout = 10000
 WriteTimeout = 10000
 IdleTimeout = 60000
+# Optional delay in milliseconds after /readyz turns unhealthy on shutdown.
+# PreStopDelay = 10000
 
 [DB]
 Driver = "PostgreSQL"

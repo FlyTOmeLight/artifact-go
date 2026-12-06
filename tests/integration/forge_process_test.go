@@ -131,7 +131,7 @@ func TestForgeProcessStartRequestSignalExit(t *testing.T) {
 				"AppName":           "forge-process",
 				"AppCode":           100,
 				"RunMode":           "release",
-				"HTTPServer":        map[string]any{"Listen": address},
+				"HTTPServer":        map[string]any{"Listen": address, "PreStopDelay": 3000},
 				"DB":                cfg,
 				"StorageDB":         storageCfg,
 				"StorageConsumerID": "artifact",
@@ -181,6 +181,8 @@ func TestForgeProcessStartRequestSignalExit(t *testing.T) {
 				}
 			})
 			client := &http.Client{Timeout: 200 * time.Millisecond}
+			t.Cleanup(client.CloseIdleConnections)
+			baseURL := "http://" + address
 			deadline := time.NewTimer(20 * time.Second)
 			defer deadline.Stop()
 			ticker := time.NewTicker(25 * time.Millisecond)
@@ -196,18 +198,29 @@ func TestForgeProcessStartRequestSignalExit(t *testing.T) {
 				case <-t.Context().Done():
 					t.Fatal("Forge entry test canceled")
 				case <-ticker.C:
-					response, err := client.Get("http://" + address + "/v1/artifacts")
+					response, err := client.Get(baseURL + "/readyz")
 					if err == nil {
+						var readiness struct{ Checks map[string]string }
+						decodeErr := json.NewDecoder(response.Body).Decode(&readiness)
 						_ = response.Body.Close()
-						if response.StatusCode == http.StatusUnauthorized {
+						if response.StatusCode == http.StatusOK {
+							if decodeErr != nil || readiness.Checks["artifact-db"] != "ok" || readiness.Checks["storage-db"] != "ok" {
+								t.Fatalf("/readyz must report both database pools: checks=%v, decode error=%v", readiness.Checks, decodeErr)
+							}
 							break ready
 						}
 					}
 				}
 			}
-			sdk, err := api.NewClient(
-				api.ClientConfig{Endpoint: "http://" + address, Timeout: 5 * time.Second},
-			)
+			response, err := client.Get(baseURL + "/v1/artifacts")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = response.Body.Close()
+			if response.StatusCode != http.StatusUnauthorized {
+				t.Fatalf("anonymous list returned %d, want 401", response.StatusCode)
+			}
+			sdk, err := api.NewClient(api.ClientConfig{Endpoint: baseURL, Timeout: 5 * time.Second})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -239,6 +252,31 @@ func TestForgeProcessStartRequestSignalExit(t *testing.T) {
 			}
 			if err = command.Process.Signal(syscall.SIGTERM); err != nil {
 				t.Fatal(err)
+			}
+			draining := time.NewTimer(2 * time.Second)
+			defer draining.Stop()
+		waitForDrain:
+			for {
+				select {
+				case <-draining.C:
+					t.Fatal("/readyz did not return 503 during PreStopDelay")
+				case <-ticker.C:
+					response, err := client.Get(baseURL + "/readyz")
+					if err == nil {
+						_ = response.Body.Close()
+						if response.StatusCode == http.StatusServiceUnavailable {
+							break waitForDrain
+						}
+					}
+				}
+			}
+			response, err = client.Get(baseURL + "/livez")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = response.Body.Close()
+			if response.StatusCode != http.StatusOK {
+				t.Fatalf("/livez returned %d during PreStopDelay, want 200", response.StatusCode)
 			}
 			select {
 			case err := <-exited:

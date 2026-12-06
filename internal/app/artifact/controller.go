@@ -10,10 +10,18 @@ import (
 	core "github.com/FlyTOmeLight/server-go/pkg"
 	"github.com/FlyTOmeLight/server-go/pkg/binder"
 	"github.com/creasty/defaults"
-	"github.com/gin-gonic/gin/binding"
+	"github.com/go-playground/validator/v10"
 
 	api "github.com/FlyTOmeLight/artifact-go/sdk/go/artifactv1"
 )
+
+// Create decodes its own size-limited body. Validate the decoded DTO with the
+// same binding tags without asking the HTTP binder to read the body again.
+var createValidator = func() *validator.Validate {
+	v := validator.New()
+	v.SetTagName("binding")
+	return v
+}()
 
 // @title Artifact API
 // @version 0.1.0
@@ -89,7 +97,7 @@ func (c *Controller) Create(ctx *core.Context) {
 		serrors.AbortWithError(ctx, invalid("request must be an object"))
 		return
 	}
-	if err := binding.Validator.ValidateStruct(req); err != nil {
+	if err := createValidator.Struct(req); err != nil {
 		serrors.AbortWithError(ctx, invalid(err.Error()))
 		return
 	}

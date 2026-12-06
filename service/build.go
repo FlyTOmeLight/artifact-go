@@ -3,9 +3,13 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"time"
 
 	"github.com/FlyTOmeLight/server-go/app"
 	"github.com/FlyTOmeLight/server-go/db"
+	_ "github.com/FlyTOmeLight/server-go/db/mysql"
+	_ "github.com/FlyTOmeLight/server-go/db/postgres"
 )
 
 // Build fails closed until the deployment supplies a verified identity integration.
@@ -49,11 +53,17 @@ func BuildWithVerifiers(
 		if err := runtime.Initialize(ctx, database); err != nil {
 			return err
 		}
+		if err := registerDatabaseReadiness(runtime, "artifact-db", database.DB); err != nil {
+			return err
+		}
 		var storageDatabase *db.DB
 		var storageAutoMigrate bool
 		if cfg.StorageDB != nil {
 			module := &db.Module{Config: storageDatabaseConfig(*cfg.StorageDB)}
 			if err := runtime.Initialize(ctx, module); err != nil {
+				return err
+			}
+			if err := registerDatabaseReadiness(runtime, "storage-db", module.DB); err != nil {
 				return err
 			}
 			storageDatabase = module.DB
@@ -82,6 +92,18 @@ func BuildWithVerifiers(
 		}
 		return runtime.AddService(svc)
 	}
+}
+
+func registerDatabaseReadiness(runtime *app.Runtime, name string, database *db.DB) error {
+	pool, err := database.DB()
+	if err != nil {
+		return fmt.Errorf("get %s readiness connection pool: %w", name, err)
+	}
+	return runtime.RegisterHealthCheck(name, func(ctx context.Context) error {
+		ctx, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		return pool.PingContext(ctx)
+	})
 }
 
 func storageDatabaseConfig(c db.Config) *db.Config {

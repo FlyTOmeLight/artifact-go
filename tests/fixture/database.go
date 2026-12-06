@@ -11,6 +11,8 @@ import (
 
 	"github.com/FlyTOmeLight/server-go/conf"
 	"github.com/FlyTOmeLight/server-go/db"
+	_ "github.com/FlyTOmeLight/server-go/db/mysql"
+	_ "github.com/FlyTOmeLight/server-go/db/postgres"
 	"github.com/FlyTOmeLight/server-go/host"
 	"github.com/FlyTOmeLight/server-go/logger"
 	"github.com/google/uuid"
@@ -136,7 +138,7 @@ func HTTPWithOptions(
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(log.Close)
+	t.Cleanup(func() { _ = log.Close() })
 	h, err := host.NewHTTPHost(manager, log, nil, svc)
 	if err != nil {
 		t.Fatal(err)

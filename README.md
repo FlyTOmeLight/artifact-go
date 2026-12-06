@@ -39,7 +39,7 @@
 
 ## 构建与检查
 
-需要Go 1.27.1、C编译工具及Docker（本机可用OrbStack）。正式依赖server-go v0.17.1，无本地replace。
+需要 Go 1.27.1、C 编译工具及 Docker（本机可用 OrbStack）。使用正式发布的 server-go v0.19.2。
 
 ```sh
 make build
@@ -54,6 +54,8 @@ make check
 ## 可信身份与启动
 
 `service.New(ctx, database, Options{IdentityResolver: resolver, AutoMigrate: ...})`供组合应用使用，数据库由调用方拥有；`service.BuildWithIdentity(resolver)`供`app.Run`独立装配，数据库由框架初始化和关闭。停止服务不会关闭借用的数据库。
+
+独立装配通过 `app.Runtime.RegisterHealthCheck` 将 Artifact 数据库和可选的 Storage 数据库注册到 `/readyz`，每个连接池的探测超时为 1 秒。Kubernetes 通过 `/readyz` 判断是否接收流量，通过 `/livez` 判断进程是否存活。收到退出信号后，框架先把 `/readyz` 切换为 503，再等待 `HTTPServer.PreStopDelay`（毫秒）并排空请求。组合应用自行注册所借用数据库的探测。
 
 MySQL连接必须使用`parseTime=true&loc=UTC`，保证不同机器读取同一DATETIME时得到同一时间。独立装配未设置`DB.DSNParams`时采用`charset=utf8mb4&parseTime=true&loc=UTC&interpolateParams=true`；显式参数不满足要求时拒绝启动。组合应用需自行配置借用连接；`service.New`在迁移前查询一个固定DATETIME验证实际解码，不会更改或关闭调用方的连接。
 
@@ -71,6 +73,10 @@ err := app.Run(ctx, app.Options{}, service.BuildWithIdentity(resolver))
 配置样例在`conf/server/config.toml`：`ARTIFACT_DATABASE_URL`供PostgreSQL连接，默认监听`127.0.0.1:18080`；MySQL使用框架Host/Port/User/Password/DB字段。AutoMigrate默认关闭，首次受控建表需显式开启；当前创建`artifacts`、`versions`、`create_requests`、`aliases`、`retention_policies`、`background_tasks`、`drafts`、`draft_files`、`draft_create_requests`、`reference_changes`、`version_files`十一张表及归属外键。不要把凭证提交到Git。
 
 ## Go SDK
+
+Artifact 和 Storage SDK 的请求超时默认为 30 秒。调用方可通过 `ClientConfig.Timeout` 设置超时，也可通过请求的 context 提前取消。
+
+两个 SDK 对 HTTP 4xx、5xx 响应最多读取解压后的前 64 KiB，保留 HTTP 状态和请求 ID。成功响应继续按各 API 的业务契约解码。
 
 SDK位于`sdk/go/artifactv1`，与根服务同一module。逐请求身份放在context，不修改共享客户端Header；有副作用请求默认不自动重试。逐请求身份也支持 `Session`、`CSRFToken` 和原始 `Origin`，供 Forge session 接入使用；客户端不缓存响应 Cookie，也不自动跟随重定向。服务端身份适配仍需单独装配，传递这些字段本身不代表已完成登录接入。具体契约与已确认范围见[接入方案](docs/tenant-integration-design-20261016.md)。
 

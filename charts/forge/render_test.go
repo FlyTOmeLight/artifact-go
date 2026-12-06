@@ -65,12 +65,66 @@ func TestRendersPropagationServiceAllowlist(t *testing.T) {
 	}
 }
 
+func TestArtifactProbeCompatibility(t *testing.T) {
+	t.Run("legacy OrbStack image", func(t *testing.T) {
+		manifest := renderForge(t, "forge", "forge")
+		assertArtifactProbes(t, manifest.resources["Deployment/forge-artifact"], "tcp", "")
+	})
+	t.Run("upgraded Forge image", func(t *testing.T) {
+		manifest := renderForge(t, "forge", "forge", "--set-string", "artifact.image.tag=upgrade-fixture",
+			"--set", "artifact.probes.mode=http")
+		assertArtifactProbes(t, manifest.resources["Deployment/forge-artifact"], "http", "HTTP")
+	})
+	for _, tc := range []struct {
+		name, config, mode, override, wantScheme string
+	}{
+		{name: "plain HTTP", config: `{"AppName":"artifact"}`, mode: "http", wantScheme: "HTTP"},
+		{name: "native TLS", config: `{"HTTPServer":{"TLS":{"Enable":true}}}`, mode: "http", wantScheme: "HTTPS"},
+		{name: "lower-case TLS", config: `{"httpserver":{"tls":{"enable":true}}}`, mode: "http", wantScheme: "HTTPS"},
+		{name: "numeric TLS enabled", config: `{"HTTPServer":{"TLS":{"Enable":2}}}`, mode: "http", wantScheme: "HTTPS"},
+		{name: "numeric TLS disabled", config: `{"HTTPServer":{"TLS":{"Enable":0}}}`, mode: "http", wantScheme: "HTTP"},
+		{name: "string TLS enabled", config: `{"HTTPServer":{"TLS":{"Enable":"TRUE"}}}`, mode: "http", wantScheme: "HTTPS"},
+		{name: "string TLS disabled", config: `{"HTTPServer":{"TLS":{"Enable":"false"}}}`, mode: "http", wantScheme: "HTTP"},
+		{name: "TLS from environment", config: `{"HTTPServer":{"TLS":{"Enable":"${env:APP_TLS}"}}}`, mode: "http", override: "HTTPS", wantScheme: "HTTPS"},
+		{name: "mutual TLS", config: `{"HTTPServer":{"TLS":{"Enable":true,"ClientCAFile":"/tls/ca.crt"}}}`, mode: "tcp"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			output, err := exec.Command(
+				"helm",
+				"template",
+				"artifact",
+				"../artifact",
+				"--show-only",
+				"templates/application.yaml",
+				"--set-json",
+				"config="+tc.config,
+				"--set-string",
+				"image.tag=fixture,existingSecret=fixture,tlsSecret=fixture,nginxConfig=fixture",
+				"--set-string",
+				"postgres.existingSecret=fixture,postgres.initSecret=fixture",
+				"--set-string",
+				"probes.scheme="+tc.override,
+			).CombinedOutput()
+			if err != nil {
+				t.Fatalf("helm template: %v\n%s", err, output)
+			}
+			manifest := readRendered(t, output)
+			assertArtifactProbes(t, manifest.resources["Deployment/artifact"], tc.mode, tc.wantScheme)
+		})
+	}
+}
+
 func renderForge(t *testing.T, release, namespace string, extra ...string) rendered {
 	t.Helper()
 	output, stderr, err := helmTemplate(t, release, namespace, extra...)
 	if err != nil {
 		t.Fatalf("helm template failed: %v (stderr: %s)", err, safeHelmError(stderr))
 	}
+	return readRendered(t, output)
+}
+
+func readRendered(t *testing.T, output []byte) rendered {
+	t.Helper()
 	decoder := yaml.NewDecoder(bytes.NewReader(output))
 	r := rendered{resources: make(map[string]resource), byKind: make(map[string][]resource)}
 	for {
@@ -511,6 +565,38 @@ func assertTLS(t *testing.T, r rendered, release, namespace string) {
 			}
 		}
 	}
+}
+
+func assertArtifactProbes(t *testing.T, deployment resource, mode, scheme string) {
+	t.Helper()
+	if deployment == nil {
+		t.Fatal("missing artifact Deployment")
+	}
+	for _, container := range sliceMaps(podSpec(deployment)["containers"]) {
+		if container["name"] != "api" {
+			continue
+		}
+		if mode == "tcp" {
+			probe := mapValue(container["readinessProbe"])
+			if fmt.Sprint(mapValue(probe["tcpSocket"])["port"]) != "18080" || probe["httpGet"] != nil ||
+				container["livenessProbe"] != nil {
+				t.Errorf(
+					"legacy artifact must have only TCP readiness on port 18080: readiness=%v, liveness=%v",
+					probe,
+					container["livenessProbe"],
+				)
+			}
+			return
+		}
+		for name, path := range map[string]string{"readinessProbe": "/readyz", "livenessProbe": "/livez"} {
+			probe := mapValue(mapValue(container[name])["httpGet"])
+			if probe["path"] != path || probe["scheme"] != scheme || fmt.Sprint(probe["port"]) != "18080" {
+				t.Errorf("artifact %s must use %s %s on port 18080: %v", name, scheme, path, probe)
+			}
+		}
+		return
+	}
+	t.Fatal("missing artifact API container")
 }
 
 func assertWorkloadContract(t *testing.T, r rendered, release string) {

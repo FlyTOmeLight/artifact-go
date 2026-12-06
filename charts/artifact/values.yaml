@@ -13,6 +13,9 @@ initialization:
 existingSecret: ""
 tlsSecret: ""
 proxyImage: nginx:1.28.0-alpine
+probes:
+  mode: http
+  scheme: ""
 config: {}
 forgeTenant:
   allowedPropagationServices: []
