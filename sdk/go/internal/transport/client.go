@@ -2,6 +2,7 @@ package transport
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"time"
@@ -11,6 +12,9 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	"resty.dev/v3"
 )
+
+// Match the body budget of server-go's sdk.DecodeError.
+const maxErrorResponseBytes = 64 << 10
 
 // New creates the shared SDK transport. The framework SDK does not expose
 // cookie or redirect policy, which must be set before using request credentials.
@@ -29,6 +33,11 @@ func New(endpoint string, timeout time.Duration) (*resty.Client, error) {
 		return errors.New("SDK refuses HTTP redirects")
 	}
 	client.OnClose(httpClient.CloseIdleConnections)
+	client.SetResponseMiddlewares(
+		limitErrorResponse,
+		resty.MiddlewareResponseAutoParse,
+		resty.MiddlewareResponseSaveToFile,
+	)
 	client.AddRequestMiddleware(func(_ *resty.Client, req *resty.Request) error {
 		ctx := req.Context()
 		if id, ok := ctx.Value(constants.KeyRequestID).(string); ok && id != "" {
@@ -44,4 +53,16 @@ func New(endpoint string, timeout time.Duration) (*resty.Client, error) {
 		return nil
 	})
 	return client, nil
+}
+
+// Resty installs decompression before this middleware and parses the body after it.
+// Keep the HTTP status and headers available to sdk.Complete when the body is oversized.
+func limitErrorResponse(_ *resty.Client, response *resty.Response) error {
+	if response.IsStatusFailure() && response.Body != nil {
+		response.Body = struct {
+			io.Reader
+			io.Closer
+		}{Reader: io.LimitReader(response.Body, maxErrorResponseBytes), Closer: response.Body}
+	}
+	return nil
 }

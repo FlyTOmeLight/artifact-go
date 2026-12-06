@@ -1,7 +1,7 @@
 dependencies:
 - name: artifact
   repository: file://../artifact
-  version: 0.5.1
+  version: 0.5.2
 - name: forge-tenant
   repository: file://../../../forge-tenant-api/charts/forge-tenant
   version: 0.11.0
@@ -14,5 +14,5 @@ dependencies:
 - name: juicefs
   repository: file://../juicefs
   version: 0.1.0
-digest: sha256:2cd327275fbca5926aee281615eb056074b63eff9f1a595839ce1d4ecb9e0be2
-generated: "2026-11-17T18:52:02.683182+08:00"
+digest: sha256:141409a955335d32ee4a2458cf9d13355dec8835574eeceb2bd967b85e8733bd
+generated: "2026-12-06T23:36:07.43315+08:00"

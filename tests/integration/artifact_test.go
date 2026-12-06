@@ -3,6 +3,7 @@ package integration_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -411,6 +412,17 @@ func TestArtifactHTTPAndSDK(t *testing.T) {
 					if tc.name == "valid" &&
 						!bytes.Contains(body, []byte(`"initialVersion":"1.0.0"`)) {
 						t.Fatalf("semver default: %s", body)
+					}
+					if tc.name == "missing-scheme" {
+						var problem serr.Error
+						if err := json.Unmarshal(body, &problem); err != nil {
+							t.Fatalf("decode binding error: %v", err)
+						}
+						if problem.Code != "InvalidParameter" ||
+							!strings.Contains(problem.Message, "VersionScheme") ||
+							!strings.Contains(problem.Message, "required") {
+							t.Fatalf("expected VersionScheme binding error, got %s", body)
+						}
 					}
 				})
 			}

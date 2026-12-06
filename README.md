@@ -76,6 +76,8 @@ err := app.Run(ctx, app.Options{}, service.BuildWithIdentity(resolver))
 
 Artifact 和 Storage SDK 的请求超时默认为 30 秒。调用方可通过 `ClientConfig.Timeout` 设置超时，也可通过请求的 context 提前取消。
 
+两个 SDK 对 HTTP 4xx、5xx 响应最多读取解压后的前 64 KiB，保留 HTTP 状态和请求 ID。成功响应继续按各 API 的业务契约解码。
+
 SDK位于`sdk/go/artifactv1`，与根服务同一module。逐请求身份放在context，不修改共享客户端Header；有副作用请求默认不自动重试。逐请求身份也支持 `Session`、`CSRFToken` 和原始 `Origin`，供 Forge session 接入使用；客户端不缓存响应 Cookie，也不自动跟随重定向。服务端身份适配仍需单独装配，传递这些字段本身不代表已完成登录接入。具体契约与已确认范围见[接入方案](docs/tenant-integration-design-20261016.md)。
 
 ```go
