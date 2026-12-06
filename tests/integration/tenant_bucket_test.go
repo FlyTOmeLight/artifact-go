@@ -90,7 +90,7 @@ func tenantBucketHTTP(t *testing.T, database *db.DB, options service.Options) *h
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(log.Close)
+	t.Cleanup(func() { _ = log.Close() })
 	h, err := host.NewHTTPHost(manager, log, nil, svc)
 	if err != nil {
 		t.Fatal(err)

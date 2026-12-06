@@ -4,7 +4,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gin-gonic/gin"
+	core "github.com/FlyTOmeLight/server-go/pkg"
 
 	"github.com/FlyTOmeLight/artifact-go/internal/scope"
 )
@@ -25,7 +25,7 @@ func TestTrustedTenantIDCanBeURIHost(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.tenant, func(t *testing.T) {
-			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx, _ := core.CreateTestContext(httptest.NewRecorder())
 			ctx.Request = httptest.NewRequest("GET", "/v1/artifacts", nil)
 			scope.Set(ctx, scope.Identity{UserID: "user", TenantID: tc.tenant, Active: true})
 			got, err := scope.From(ctx)

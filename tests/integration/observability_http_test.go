@@ -46,7 +46,7 @@ func observedHTTP(t *testing.T, database *db.DB, enabled bool) (*httptest.Server
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(log.Close)
+	t.Cleanup(func() { _ = log.Close() })
 	h, err := host.NewHTTPHost(manager, log, service.SetupHTTP, svc)
 	if err != nil {
 		t.Fatal(err)

@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/FlyTOmeLight/server-go/db"
+	_ "github.com/FlyTOmeLight/server-go/db/mysql"
+	_ "github.com/FlyTOmeLight/server-go/db/postgres"
 	"github.com/FlyTOmeLight/server-go/logger"
 
 	"github.com/FlyTOmeLight/artifact-go/internal/app/storage"

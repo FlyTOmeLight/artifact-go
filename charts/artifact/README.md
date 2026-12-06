@@ -8,6 +8,8 @@
 
 API 和代理容器退出前各等待 10 秒，在 Service 端点移除传播期间继续接收残余流量；Pod 总退出期限为 45 秒。使用 kubelet 执行的 `preStop.sleep`，scratch 镜像不需要添加 shell。OrbStack Kubernetes 1.36 已实测支持。此窗口已通过本机重启回归，其他环境应根据实际转发传播时间验收；详见 [重启故障记录](../../docs/restart-network-20261017.md)。
 
+API 容器在 18080 端口使用 `/readyz` 作为就绪探针，检查 Artifact 与已配置的 Storage 数据库连接。`/livez` 仅检查进程能否提供 HTTP 响应。收到退出信号后，框架先让 `/readyz` 返回 503，再排空请求。
+
 已退役环境曾将六个 Deployment/Service/ConfigMap 从 kubectl 迁移到 Helm：先备份、对比配置，再使用一次 `--take-ownership --force-conflicts` 接管。当时的 `artifact-integration-db` PVC 保持外部所有权；这不是当前安装步骤。
 
 TLS Secret 包含 `ca.crt`、`artifact.crt`、`artifact.key`。数据库 Secret 提供 PostgreSQL 环境变量，init Secret 提供初始化 SQL，仅在空数据目录建库。应用 Secret 包含配置中 `${env:...}` 引用的变量。Forge 部署将 `DB.AutoMigrate` 与 `StorageDB.AutoMigrate` 均设为 `true`，服务启动时通过 `service.New` 和 `service.NewStorage` 执行 GORM AutoMigrate，保留当前 schema 的外键约束。Artifact/Storage 不使用独立迁移命令或 migrate initContainer；`storage-iam` initContainer 继续负责 JuiceFS IAM 初始化。全新整套安装使用 [Forge umbrella chart](../forge/README.md)，由它生成凭据、证书和双库初始化配置。

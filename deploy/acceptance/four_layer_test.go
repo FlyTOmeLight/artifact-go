@@ -15,6 +15,7 @@ import (
 
 	"github.com/FlyTOmeLight/server-go/conf"
 	"github.com/FlyTOmeLight/server-go/db"
+	_ "github.com/FlyTOmeLight/server-go/db/postgres"
 	"github.com/FlyTOmeLight/server-go/host"
 	"github.com/FlyTOmeLight/server-go/logger"
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -75,7 +76,7 @@ func fourHost(t *testing.T, svc host.Service) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(log.Close)
+	t.Cleanup(func() { _ = log.Close() })
 	serverHost, err := host.NewHTTPHost(manager, log, nil, svc)
 	if err != nil {
 		t.Fatal(err)

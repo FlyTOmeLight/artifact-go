@@ -521,6 +521,14 @@ func assertWorkloadContract(t *testing.T, r rendered, release string) {
 	}
 	pod := podSpec(artifact)
 	for _, c := range sliceMaps(pod["containers"]) {
+		if c["name"] == "api" {
+			for name, path := range map[string]string{"readinessProbe": "/readyz", "livenessProbe": "/livez"} {
+				probe := mapValue(mapValue(c[name])["httpGet"])
+				if probe["path"] != path || fmt.Sprint(probe["port"]) != "18080" {
+					t.Errorf("artifact %s must use %s on port 18080: %v", name, path, probe)
+				}
+			}
+		}
 		for _, mount := range sliceMaps(c["volumeMounts"]) {
 			if strings.Contains(stringValue(mount["mountPath"]), "bootstrap-admin") {
 				t.Errorf("business workload mounts bootstrap-admin credentials")
