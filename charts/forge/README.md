@@ -36,6 +36,8 @@ helm install forge ./forge-0.1.0.tgz \
 
 该命令创建所有 Kubernetes 初始化资源，完成数据库迁移、内部服务 key 注册、外部 Forge 集成注册及 JuiceFS IAM。外部 Casdoor/GitLab 应已可达；chart 不重新配置共享 GitLab OmniAuth provider，不修改其回调，也不重启 `tenant-lab`。
 
+`values-orbstack.yaml` 中的旧 Artifact 镜像使用 `artifact.probes.mode=tcp`。升级到从当前源码构建的镜像时，在同一次安装或升级中用 `--set-string "artifact.image.tag=$ARTIFACT_IMAGE_TAG" --set artifact.probes.mode=http` 同时切换镜像和探针。`ARTIFACT_IMAGE_TAG` 填入节点上已有的新镜像 tag。回滚到旧镜像时，将探针模式一并切回 `tcp`。
+
 OrbStack 默认浏览器入口为 `http://127.0.0.1:8483`，S3 客户端入口为 `http://127.0.0.1:19010`。需将 Web Service 的 80 端口与 Artifact Pod 的 19010 端口转发到对应本机端口；这只是访问方式，不参与初始化。也可设置可达的 ingress/LB 地址。S3 Host 参与签名，代理必须保留 Host；Artifact Pod 使用自己的 19010 代理访问同一 JuiceFS。
 
 浏览器登录还要求 OIDC issuer（`global.forge.external.issuer`）从发起登录的浏览器可达。使用 `tenant-lab` 的集群内 issuer 时，本机 Chrome 无法直接访问，需要为 `tenant-lab/identity` 提供 ingress/LoadBalancer 或在能访问集群网络的机器上打开登录页。

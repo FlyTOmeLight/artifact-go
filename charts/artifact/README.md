@@ -8,7 +8,9 @@
 
 API 和代理容器退出前各等待 10 秒，在 Service 端点移除传播期间继续接收残余流量；Pod 总退出期限为 45 秒。使用 kubelet 执行的 `preStop.sleep`，scratch 镜像不需要添加 shell。OrbStack Kubernetes 1.36 已实测支持。此窗口已通过本机重启回归，其他环境应根据实际转发传播时间验收；详见 [重启故障记录](../../docs/restart-network-20261017.md)。
 
-API 容器在 18080 端口使用 `/readyz` 作为就绪探针，检查 Artifact 与已配置的 Storage 数据库连接。`/livez` 仅检查进程能否提供 HTTP 响应。收到退出信号后，框架先让 `/readyz` 返回 503，再排空请求。
+默认 `probes.mode=http`。API 容器在 18080 端口使用 `/readyz` 检查 Artifact 与已配置的 Storage 数据库连接，使用 `/livez` 检查进程是否能响应。收到退出信号后，框架先让 `/readyz` 返回 503，再排空请求。旧镜像可通过 `probes.mode=tcp` 保留 TCP 就绪探针。
+
+Forge 模式在代理终止 TLS，API 探针使用 HTTP。独立 Chart 的 `config.HTTPServer.TLS.Enable=true` 会将两个探针切换到 HTTPS。若 TLS 开关在应用启动时从环境变量解析，请在 values 中显式设置 `probes.scheme`（`HTTP` 或 `HTTPS`）。HTTPS 监听配置了 `ClientCAFile` 时，Chart 使用 TCP 就绪探针，因为 kubelet 的 HTTP 探针无法提交客户端证书。
 
 已退役环境曾将六个 Deployment/Service/ConfigMap 从 kubectl 迁移到 Helm：先备份、对比配置，再使用一次 `--take-ownership --force-conflicts` 接管。当时的 `artifact-integration-db` PVC 保持外部所有权；这不是当前安装步骤。
 

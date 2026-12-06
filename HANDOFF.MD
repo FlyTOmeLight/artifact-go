@@ -1,6 +1,7 @@
 # 项目经验
 
 - server-go v0.19.2 的 `db` 需要在装配处显式注册驱动。本项目在 HTTP 装配、维护命令和测试入口注册实际使用的 PostgreSQL、MySQL 驱动。Forge 进程测试通过 `/readyz` 检查两个连接池，并在 `SIGTERM` 后确认 `/readyz` 返回 503、`/livez` 仍返回 200。
+- Forge 的 OrbStack values 仍指向基于 server-go v0.13.0 的 Artifact 镜像，只能使用 TCP 就绪探针。切换到新版镜像时同时设置 `artifact.probes.mode=http`。独立 Chart 的应用 TLS 使用 HTTPS 探针，双向 TLS 使用 TCP 就绪探针。`TestArtifactProbeCompatibility` 覆盖旧镜像和新版镜像配置，以及独立 Chart 的探针协议选择。
 - 为 Artifact/Storage 初始化表结构时，沿用 `service.New`、`service.NewStorage` 的 GORM AutoMigrate；Forge 部署开启 `DB.AutoMigrate` 与 `StorageDB.AutoMigrate`。不要为 GORM 建表另建 migration CLI 或 migrate initContainer，`storage-iam` 初始化保持独立。
 - 保留当前 schema 的外键约束。`internal/table/schema.go` 在 AutoMigrate 后显式创建外键，因为 server-go 默认禁用 AutoMigrate 自动建外键；简化部署入口时不能顺带删除这些约束。
 - 以上边界来自本轮用户明确要求；文档已按此更新，实现与验证以当前代码和检查结果为准。历史设计、验收记录只说明当时状态，不作为当前契约。

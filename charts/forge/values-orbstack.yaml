@@ -23,6 +23,9 @@ artifact:
   image:
     tag: forge-review-20261022
     pullPolicy: Never
+  probes:
+    # Keep TCP readiness for the legacy image. Switch to http with the new image.
+    mode: tcp
   initialization:
     storageImage:
       tag: helm-init-20261020

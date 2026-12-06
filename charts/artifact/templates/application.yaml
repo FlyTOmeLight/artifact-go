@@ -1,3 +1,4 @@
+{{- $probeProtocol := include "artifact.probeProtocol" . -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -47,16 +48,25 @@ spec:
                 name: {{ include "artifact.secret" . }}
           ports:
             - containerPort: 18080
+          {{- if ne $probeProtocol "TCP" }}
           readinessProbe:
             httpGet:
               path: /readyz
               port: 18080
+              scheme: {{ $probeProtocol }}
             initialDelaySeconds: 3
             timeoutSeconds: 2
           livenessProbe:
             httpGet:
               path: /livez
               port: 18080
+              scheme: {{ $probeProtocol }}
+          {{- else }}
+          readinessProbe:
+            tcpSocket:
+              port: 18080
+            initialDelaySeconds: 3
+          {{- end }}
           # Keep serving while Service endpoint removal reaches the data plane.
           lifecycle:
             preStop:
